@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Vendas XV</title>
+    <!-- Tailwind CSS CDN para um estilo rápido e responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts - Inter para uma tipografia moderna e limpa -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN para criar gráficos dinâmicos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Estilos personalizados para o corpo da página e o canvas */
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Novo: Fundo com gradiente suave */
+            background-image: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
+            background-attachment: fixed;
+        }
+
+        /* Animação para o card de dashboard aparecer suavemente */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.8s ease-out forwards;
+        }
+
+        /* Estilo para o canvas ser responsivo dentro do seu contêiner */
+        canvas {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Adiciona um efeito de clique e indica que a coluna é clicável */
+        .sortable-header {
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .sortable-header:hover {
+            background-color: #e5e7eb;
+        }
+        .sort-icon {
+            margin-left: 8px;
+            font-size: 10px;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-white shadow-2xl rounded-2xl p-8 max-w-full w-full animate-fade-in">
+        <h1 class="text-4xl font-extrabold text-gray-800 mb-6 text-center">
+            Análise de Vendas XV
+        </h1>
+
+        <!-- Seção de Resumo com cards de métricas principais, com novas cores -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-violet-600 text-white p-8 rounded-xl shadow-lg flex flex-col items-center justify-center transition-transform transform hover:scale-105 duration-300">
+                <p class="text-sm font-semibold opacity-80">Total de Itens Vendidos</p>
+                <p id="total-items" class="text-6xl font-bold mt-2">0</p>
+            </div>
+            <div class="bg-indigo-400 text-white p-8 rounded-xl shadow-lg flex flex-col items-center justify-center transition-transform transform hover:scale-105 duration-300">
+                <p class="text-sm font-semibold opacity-80">Período</p>
+                <p class="text-4xl font-bold mt-2">Agosto 2025</p>
+            </div>
+            <div class="bg-sky-500 text-white p-8 rounded-xl shadow-lg flex flex-col items-center justify-center transition-transform transform hover:scale-105 duration-300">
+                <p class="text-sm font-semibold opacity-80">Análise de Produtos</p>
+                <p class="text-4xl font-bold mt-2">Detalhada</p>
+            </div>
+        </div>
+
+        <!-- Seção de Gráfico de Pizza para Distribuição Percentual -->
+        <div class="bg-gray-50 p-6 rounded-xl shadow-inner mb-8">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4 text-center">Distribuição Percentual de Produtos</h2>
+            <div class="relative h-96 w-full flex justify-center items-center">
+                <canvas id="productPieChart"></canvas>
+            </div>
+        </div>
+        
+        <!-- Lista de Descrição dos Produtos da Pizza (Legenda) -->
+        <div class="bg-gray-50 p-6 rounded-xl shadow-inner mb-8">
+            <h3 class="text-xl font-bold text-gray-700 mb-4 text-center">Detalhes da Distribuição</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-gray-600" id="pie-legend-container">
+                <!-- Os itens da lista são gerados dinamicamente pelo JavaScript -->
+            </div>
+        </div>
+
+        <!-- Seção de Gráfico de Barras para a Quantidade Vendida -->
+        <div class="bg-gray-50 p-6 rounded-xl shadow-inner mb-8">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4 text-center">Top 10 Produtos Vendidos</h2>
+            <div class="relative h-96 w-full flex justify-center items-center">
+                <canvas id="productBarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Seção da Tabela de Detalhes com dados completos -->
+        <div class="bg-gray-50 p-6 rounded-xl shadow-inner">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4 text-center">Detalhes dos Itens Vendidos</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full bg-white rounded-xl shadow-md">
+                    <thead>
+                        <tr class="bg-gray-200 text-gray-700 uppercase text-sm leading-normal">
+                            <th class="py-3 px-6 text-center rounded-tl-xl">Nº</th>
+                            <th id="sort-by-name" class="py-3 px-6 text-center w-1/2 sortable-header">
+                                Produto
+                                <span id="sort-icon-name" class="sort-icon"></span>
+                            </th>
+                            <th id="sort-by-quantity" class="py-3 px-6 text-center sortable-header">
+                                Quantidade
+                                <span id="sort-icon-quantity" class="sort-icon"></span>
+                            </th>
+                            <th id="sort-by-percentage" class="py-3 px-6 text-center rounded-tr-xl sortable-header">
+                                Porcentagem
+                                <span id="sort-icon-percentage" class="sort-icon"></span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="product-table-body" class="text-gray-600 text-sm font-light">
+                        <!-- As linhas da tabela são inseridas aqui pelo JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dados de exemplo para a análise. Em um cenário real, estes dados seriam
+        // carregados de uma fonte externa, como uma API ou um banco de dados (ex: Firestore).
+        let productData = [
+            { name: "ASSISTÊNCIA SENHA DESBLOQUEIO(PDV)", quantity: 1, percentage: 0.0061 },
+            { name: "CABO H98-5 H'MASTON", quantity: 1, percentage: 0.0061 },
+            { name: "CABO KD 336A 2MTS KAIDI", quantity: 2, percentage: 0.0123 },
+            { name: "CABO KD 39C KAIDI", quantity: 3, percentage: 0.0184 },
+            { name: "CABO KD 39M KAIDI", quantity: 1, percentage: 0.0061 },
+            { name: "CABO KD TC30 KAIDI", quantity: 1, percentage: 0.0061 },
+            { name: "CAPA HONOR X7C", quantity: 1, percentage: 0.0061 },
+            { name: "CAPA IPHONE 12 PRO", quantity: 1, percentage: 0.0061 },
+            { name: "CAPA REALME C61/C63", quantity: 1, percentage: 0.0061 },
+            { name: "CAPA REALME C67", quantity: 2, percentage: 0.0123 },
+            { name: "CARREGADOR 20W KD 669CC KAIDI", quantity: 2, percentage: 0.0123 },
+            { name: "CARREGADOR MOTOROLA 50W", quantity: 2, percentage: 0.0123 },
+            { name: "CHIP CLARO FLEX", quantity: 1, percentage: 0.0061 },
+            { name: "CHIP CLARO PREZÃO", quantity: 8, percentage: 0.0491 },
+            { name: "CHIP TIM PRE C REGARGA", quantity: 2, percentage: 0.0123 },
+            { name: "CHIP VIVO PRE C REGARGA", quantity: 1, percentage: 0.0061 },
+            { name: "DESCONTO NA VENDA", quantity: 15, percentage: 0.0920 },
+            { name: "FONE BLUETOOTH KD 7015 KAIDI", quantity: 1, percentage: 0.0061 },
+            { name: "FONE BLUETOOTH REDMI AIRDOTS (BRINDE)", quantity: 15, percentage: 0.0920 },
+            { name: "FONE COM FIO LE-0201 LELONG", quantity: 2, percentage: 0.0123 },
+            { name: "HONOR X6C 6/256 MIDNIGHT BLACK", quantity: 1, percentage: 0.0061 },
+            { name: "HONOR X6C 6/256 OCEAN CYAN", quantity: 1, percentage: 0.0061 },
+            { name: "HONOR X7C 8/256 MIDNIGHT BLACK", quantity: 1, percentage: 0.0061 },
+            { name: "HONOR X7C 8/256 MOONLIGHT WHITE", quantity: 11, percentage: 0.0675 },
+            { name: "MOTO G35 5G 8/256 MIDNIGHT BLACK", quantity: 1, percentage: 0.0061 },
+            { name: "MOTO G55 5G 8/256 FOREST GREY", quantity: 1, percentage: 0.0061 },
+            { name: "MOTO G55 5G 8/256 SMOKY GREEN", quantity: 1, percentage: 0.0061 },
+            { name: "MOTOROLA EDGE 50 5G FUSION 8/256 HOT PINK", quantity: 1, percentage: 0.0061 },
+            { name: "MOTOROLA EDGE 50 5G FUSION 8/256 MARSHMALLOW BLUE", quantity: 1, percentage: 0.0061 },
+            { name: "PAGAMENTO FABI", quantity: 1, percentage: 0.0061 },
+            { name: "PAGAMENTO NUOVO (PDV)", quantity: 6, percentage: 0.0368 },
+            { name: "PAGAMENTO PAYJOY(PDV)", quantity: 8, percentage: 0.0491 },
+            { name: "PELICULA 3D REALME C53/63", quantity: 1, percentage: 0.0061 },
+            { name: "PELICULA 3D REALME C65/C67", quantity: 1, percentage: 0.0061 },
+            { name: "PELICULA HD HYDROGEL STANDARD", quantity: 33, percentage: 0.2025 },
+            { name: "PELICULA PRIVACIDADE", quantity: 2, percentage: 0.0123 },
+            { name: "POCO C71 4/128 BLACK", quantity: 4, percentage: 0.0245 },
+            { name: "POCO C71 4/128 BLUE", quantity: 3, percentage: 0.0184 },
+            { name: "POCO C71 4/128 GOLD", quantity: 3, percentage: 0.0184 },
+            { name: "POCO C75 8/256 BLACK", quantity: 1, percentage: 0.0061 },
+            { name: "POCO C75 8/256 GREEN", quantity: 1, percentage: 0.0061 },
+            { name: "POCO X7 5G 8/256 SILVER", quantity: 1, percentage: 0.0061 },
+            { name: "POCO X7 PRO 5G 12/512 PRETO", quantity: 1, percentage: 0.0061 },
+            { name: "REALME C63 8/256 JADE GREEN", quantity: 1, percentage: 0.0061 },
+            { name: "REALME C65 8/256 STARLIGHT PURPLE", quantity: 1, percentage: 0.0061 },
+            { name: "REALME C75 8/256 LIGHTNING GOLD", quantity: 1, percentage: 0.0061 },
+            { name: "REALME NOTE 60 4/128 VOYAGE BLUE", quantity: 1, percentage: 0.0061 },
+            { name: "REDMI 14C 8/256 SAGE GREEN", quantity: 1, percentage: 0.0061 },
+            { name: "REDMI A5 4/128 AZUL", quantity: 1, percentage: 0.0061 },
+            { name: "REDMI A5 4/128 PRETO", quantity: 5, percentage: 0.0307 },
+            { name: "REDMI A5 4/128 VERDE", quantity: 1, percentage: 0.0061 },
+            { name: "REDMI NOTE 12 PRO 4G 8/256 WHITE SEMI", quantity: 1, percentage: 0.0061 },
+            { name: "REDMI NOTE 14 8/256 SAND GOLD", quantity: 1, percentage: 0.0061 },
+            { name: "TROCA DINHEIRO (XV)", quantity: 1, percentage: 0.0061 }
+        ];
+
+        // Variável de estado para controlar a ordenação
+        let sortState = {
+            column: 'quantity', // Coluna inicial
+            direction: 'desc'  // Direção inicial
+        };
+
+        // Função para renderizar a tabela com os dados atuais
+        function renderTable(data) {
+            const tableBody = document.getElementById('product-table-body');
+            tableBody.innerHTML = '';
+            data.forEach((item, index) => {
+                const row = document.createElement('tr');
+                row.classList.add('border-b', 'border-gray-200', 'hover:bg-gray-100');
+                const percentage = (item.percentage * 100).toFixed(2);
+                row.innerHTML = `
+                    <td class="py-3 px-6 text-center">${index + 1}</td>
+                    <td class="py-3 px-6 text-center w-1/2">${item.name}</td>
+                    <td class="py-3 px-6 text-center">${item.quantity}</td>
+                    <td class="py-3 px-6 text-center">${percentage}%</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // Função para lidar com a ordenação da tabela
+        function handleSort(column) {
+            // Se for a mesma coluna, inverte a direção
+            if (sortState.column === column) {
+                sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+            } else { // Se for uma nova coluna, define a coluna e a direção inicial
+                sortState.column = column;
+                sortState.direction = 'asc';
+            }
+
+            // Ordena os dados com base na coluna e direção selecionadas
+            productData.sort((a, b) => {
+                const aValue = a[column];
+                const bValue = b[column];
+                if (typeof aValue === 'string') {
+                    const comparison = aValue.localeCompare(bValue);
+                    return sortState.direction === 'asc' ? comparison : -comparison;
+                } else {
+                    return sortState.direction === 'asc' ? aValue - bValue : bValue - aValue;
+                }
+            });
+
+            // Atualiza os ícones de ordenação
+            updateSortIcons();
+            // Re-renderiza a tabela com os dados ordenados
+            renderTable(productData);
+        }
+
+        // Função para atualizar os ícones de ordenação
+        function updateSortIcons() {
+            const icons = {
+                'name': document.getElementById('sort-icon-name'),
+                'quantity': document.getElementById('sort-icon-quantity'),
+                'percentage': document.getElementById('sort-icon-percentage')
+            };
+
+            for (const key in icons) {
+                if (icons[key]) {
+                    icons[key].innerText = '';
+                }
+            }
+
+            if (sortState.column && icons[sortState.column]) {
+                icons[sortState.column].innerText = sortState.direction === 'asc' ? '▲' : '▼';
+            }
+        }
+
+        // Função principal que orquestra a criação do dashboard
+        function initDashboard() {
+            // Se não houver dados, exibe uma mensagem e para a execução.
+            if (!productData || productData.length === 0) {
+                console.error("Nenhum dado de produto encontrado.");
+                return;
+            }
+
+            // Ordena os dados por quantidade do maior para o menor para melhor visualização
+            productData.sort((a, b) => b.quantity - a.quantity);
+
+            // Extrai os rótulos (nomes dos produtos) e os dados (quantidades)
+            const labels = productData.map(item => item.name);
+            const quantities = productData.map(item => item.quantity);
+
+            // Calcula o total de itens vendidos e atualiza o card de resumo
+            const totalItems = quantities.reduce((sum, current) => sum + current, 0);
+            document.getElementById('total-items').innerText = totalItems;
+
+            // Define uma paleta de cores fixa para corresponder ao estilo do design
+            const colorPalette = [
+                '#805AD5', '#4299E1', '#F6AD55', '#38B2AC', '#6B46C1', '#ED8936', '#48BB78', '#ECC94B',
+                '#E53E3E', '#9F7AEA', '#4FD1C5', '#FBD38D', '#A0AEC0', '#718096', '#E2E8F0', '#CBD5E0'
+            ];
+
+            // Gera cores dinâmicas e vibrantes para os gráficos
+            function generateColors(numColors) {
+                const colors = [];
+                for (let i = 0; i < numColors; i++) {
+                    colors.push(colorPalette[i % colorPalette.length]);
+                }
+                return colors;
+            }
+
+            const backgroundColors = generateColors(labels.length);
+            const borderColors = backgroundColors; // Usamos as mesmas cores para a borda
+
+            // Configura e renderiza o gráfico de pizza
+            const pieCtx = document.getElementById('productPieChart').getContext('2d');
+            if (window.productPieChartInstance) {
+                window.productPieChartInstance.destroy();
+            }
+            window.productPieChartInstance = new Chart(pieCtx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: quantities,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.raw;
+                                    const total = context.dataset.data.reduce((acc, current) => acc + current, 0);
+                                    const percentage = ((value / total) * 100).toFixed(2);
+                                    return `${label}: ${value} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Preenche a lista de legendas personalizadas para o gráfico de pizza
+            const pieLegendContainer = document.getElementById('pie-legend-container');
+            pieLegendContainer.innerHTML = '';
+            productData.forEach((item, index) => {
+                const percentage = (item.percentage * 100).toFixed(2);
+                const legendItem = document.createElement('div');
+                // Aplica classes de flexbox para alinhamento dentro de cada célula da grade
+                legendItem.classList.add('flex', 'items-center', 'space-x-2', 'p-2', 'bg-white', 'rounded-lg', 'shadow-sm');
+                legendItem.innerHTML = `
+                    <!-- Agora a bolinha exibe a quantidade e tem um contorno preto -->
+                    <span class="inline-block w-6 h-6 rounded-full flex items-center justify-center text-white font-bold text-xs border-2 border-black" style="background-color: ${backgroundColors[index]};">
+                        ${item.quantity}
+                    </span>
+                    <span>${item.name} (${percentage}%)</span>
+                `;
+                pieLegendContainer.appendChild(legendItem);
+            });
+
+            // --- MELHORIA: EXIBE APENAS O TOP 10 NO GRÁFICO DE BARRAS, AGORA INVERTIDO ---
+            // Limita os dados para o gráfico de barras aos 10 primeiros itens.
+            const top10Data = productData.slice(0, 10);
+            // Inverte a ordem dos rótulos, quantidades e cores para que o mais vendido fique à direita
+            const top10Labels = top10Data.map(item => item.name).reverse();
+            const top10Quantities = top10Data.map(item => item.quantity).reverse();
+            const top10Colors = generateColors(top10Labels.length).reverse();
+
+            // Configura e renderiza o gráfico de barras
+            const barCtx = document.getElementById('productBarChart').getContext('2d');
+            if (window.productBarChartInstance) {
+                window.productBarChartInstance.destroy();
+            }
+            window.productBarChartInstance = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels: top10Labels,
+                    datasets: [{
+                        label: 'Quantidade Vendida',
+                        data: top10Quantities,
+                        backgroundColor: top10Colors,
+                        borderColor: top10Colors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${context.raw}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Quantidade' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Produto' },
+                            ticks: {
+                                // Aumenta o tamanho da fonte para os rótulos do eixo X
+                                font: { size: 12 }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Preenche a tabela de detalhes com os dados completos (todos os itens)
+            renderTable(productData);
+
+            // Adiciona o evento de clique para a ordenação
+            document.getElementById('sort-by-name').addEventListener('click', () => {
+                handleSort('name');
+            });
+            document.getElementById('sort-by-quantity').addEventListener('click', () => {
+                handleSort('quantity');
+            });
+            document.getElementById('sort-by-percentage').addEventListener('click', () => {
+                handleSort('percentage');
+            });
+            
+            // Define o estado de ordenação inicial para a tabela.
+            sortState.column = 'quantity';
+            sortState.direction = 'desc';
+            updateSortIcons();
+        }
+
+        // Inicia o dashboard quando a página estiver totalmente carregada
+        window.onload = initDashboard;
+    </script>
+</body>
+</html>
